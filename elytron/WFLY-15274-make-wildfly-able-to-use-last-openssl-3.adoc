@@ -2,6 +2,8 @@
 categories:
   - elytron
   - security
+followed-up-by:
+  - elytron/WFCORE-7787-linux-aarch64-wildfly-openssl.adoc
 ---
 = Make WildFly able to use latest OpenSSL 3.0.0 libraries
 :author:            Ricardo Martin Camarero
