@@ -2,6 +2,8 @@
 categories:
   - elytron
   - security
+stability-level: default
+issue: https://issues.redhat.com/browse/WFLY-15274
 followed-up-by:
   - elytron/WFCORE-7787-linux-aarch64-wildfly-openssl.adoc
 ---
