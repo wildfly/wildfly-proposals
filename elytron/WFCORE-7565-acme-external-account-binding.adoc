@@ -1,16 +1,16 @@
 ---
 categories:
 - security
-- management
+- elytron
 stability-level: preview
-issue: https://redhat.atlassian.net/browse/WFCORE-7565
+issue: https://github.com/wildfly/wildfly-proposals/issues/834
 feature-team:
  developer: Zhang-Charlie
  sme:
   - darranl
  outside-perspective:
   - jasondlee
- 
+
 promotes: []
 promoted-by: []
 # List the repository-relative paths of proposals that this proposal follows up on. Use this for work that extends or
@@ -40,7 +40,7 @@ The feature is proposed at `preview` stability. Existing ACME account configurat
 
 === User Stories
 
-As a WildFly administrator using a certificate authority that requires External Account Binding,I want to configure the EAB key identifier and HMAC key credential reference in the Elytron `certificate-authority-account` resource, so that WildFly can create the ACME account directly.
+As a WildFly administrator using a certificate authority that requires External Account Binding, I want to configure the EAB key identifier and HMAC key credential reference in the Elytron `certificate-authority-account` resource, so that WildFly can create the ACME account directly.
 
 As a WildFly administrator using a certificate authority that does not require EAB, I want my existing ACME account configuration to continue working without any new required configuration.
 
@@ -48,13 +48,15 @@ As a WildFly administrator using a certificate authority that does not require E
 
 === Related Issues
 
-* https://issues.redhat.com/browse/WFCORE-7565[WFCORE-7565]
-* https://issues.redhat.com/browse/ELY-2951[ELY-2951]
+* https://redhat.atlassian.net/browse/WFCORE-7565[WFCORE-7565]: Add support for external account binding to the ACME client in PREVIEW stability
+* https://redhat.atlassian.net/browse/ELY-2951[ELY-2951]: Add support for external account binding to the ACME client
+* https://redhat.atlassian.net/browse/WFLY-21978[WFLY-21978]: Document ACME external account binding
 
 === Affected Projects or Components
 
-* https://github.com/wildfly/wildfly-core[wildfly-core]
-* https://github.com/wildfly-security/wildfly-elytron[wildfly-elytron]
+* https://github.com/wildfly/wildfly-core[wildfly-core]: the Elytron subsystem, and the `CredentialReference` support in the `controller` module.
+* https://github.com/wildfly-security/wildfly-elytron[wildfly-elytron]: the ACME client support for EAB, delivered by ELY-2951.
+* https://github.com/wildfly/wildfly[wildfly]: documentation only.
 
 === Other Interested Projects
 
@@ -76,7 +78,7 @@ The management model must expose an optional `external-account-binding` configur
 * `key-identifier`
 * `credential-reference`
 
-The `credential-reference` contains the EAB HMAC key.
+The `credential-reference` contains the EAB HMAC key, which is the base64url encoded key supplied by the certificate authority.
 
 The `external-account-binding` configuration must remain optional so existing ACME account configurations continue to work without modification.
 
@@ -86,7 +88,9 @@ When both EAB attributes are configured, WildFly must pass the values to the Ely
 
 The HMAC key must be configured using Elytron's credential-reference mechanism and must not be exposed in logs or detailed error messages.
 
-The new management attributes must be marked with `preview` stability metadata.
+The `key-identifier` attribute must support expressions. Changes to the `external-account-binding` attributes require the affected services to be restarted, consistent with the other attributes of the `certificate-authority-account` resource.
+
+The new management attributes must be registered at `preview` stability. They must only be available, in both the management model and the XML configuration, when the server is running at `preview` stability (or `experimental`). The XML configuration is only supported by the `preview` version of the Elytron subsystem schema.
 
 === Non-Requirements
 
@@ -102,7 +106,9 @@ This proposal does not require HAL specific UI changes for the feature to be com
 
 === Future Work
 
-Future work may include promoting the feature from `preview` to `community` or `default` stability after broader compatibility and interoperability testing.
+In a future release this feature will be promoted to a higher stability level. Promotion will follow the normal feature process and will need its own proposal.
+
+Before promotion the feature should be tested against real ACME certificate authorities that require EAB. The automated tests added for `preview` use a mock ACME server, which is sufficient to verify the content of the request WildFly sends but not that a real certificate authority accepts it. One option for broader automated coverage is to run a test certificate authority that supports EAB in a container, for example Pebble or Smallstep's `step-ca`, with the tests added to the `wildfly-security-testsuite`. Both support requiring EAB for new accounts. Such tests would allow full testing of the ACME support, not just EAB.
 
 Future work may also include additional documentation examples for certificate authorities that require EAB.
 
@@ -128,19 +134,27 @@ This feature does not change deployment behavior.
 
 This feature improves interoperability with ACME certificate authorities that require External Account Binding during account creation.
 
+=== Domain Transformation
+
+No domain transformer is provided for the new attributes. The attributes are only available at `preview` stability, and as with other `preview` features this is not supported in a managed domain containing hosts that do not support the feature.
+
 == Implementation Plan
 
 The implementation will update the Elytron subsystem in WildFly Core.
 
-`CertificateAuthorityAccountDefinition` will be updated to add an optional `external-account-binding` configuration containing `key-identifier` and `credential-reference`.
+`CertificateAuthorityAccountDefinition` will be updated to add an optional `external-account-binding` attribute, registered at `preview` stability, containing `key-identifier` and `credential-reference`.
 
 Validation logic will ensure that when `external-account-binding` is present, both `key-identifier` and `credential-reference` are configured.
 
-The runtime service creation path will resolve the new attributes and pass them to `AcmeAccountService`.
+The `certificate-authority-account` resource already has a `credential-reference`, used for the account key password, so the existing credential reference support is extended in the `controller` module. A qualifier is added to the operations that handle credential references, allowing a single resource to hold more than one credential reference where a clear text value is converted to an entry in a credential store.
 
-`AcmeAccountService` will pass the values to the Elytron ACME account builder when both attributes are configured.
+The runtime service creation path will resolve the key identifier and obtain a credential source for the HMAC key, and pass them to `AcmeAccountService`.
 
-The lower level ACME request handling is expected to be provided by the corresponding WildFly Elytron implementation for ELY-2951.
+When EAB is configured, `AcmeAccountService` resolves the HMAC key from the credential source when the service starts and passes the key identifier and HMAC key to the Elytron ACME account builder.
+
+The `preview` version of the Elytron subsystem XML schema and parser are updated to support the new `external-account-binding` element. The existing schema versions and parsers are not changed.
+
+The lower level ACME request handling is provided by the corresponding WildFly Elytron implementation for ELY-2951.
 
 An example CLI configuration may look like:
 
@@ -153,12 +167,12 @@ An example CLI configuration may look like:
     contact-urls=["mailto:admin@example.com"],
     external-account-binding={
         key-identifier="example-kid",
-        credential-reference={clear-text="example-hmac-key"}
+        credential-reference={store=my-cs, alias=eab-hmac-key}
     }
 )
 ----
 
-The equivalent XML configuration may look like:
+The equivalent XML configuration, using the `preview` schema, may look like:
 
 [source,xml,options="nowrap"]
 ----
@@ -191,36 +205,34 @@ The EAB HMAC key is credential-like data supplied by the certificate authority a
 
 The value must not be written to logs or exposed in detailed error messages.
 
-For management RBAC purposes, the HMAC key attribute should use the `CREDENTIAL` sensitivity classification.
-
-Access to configure or read this value should follow Elytron security-sensitive management behavior and existing RBAC restrictions for security configuration.
+The HMAC key is configured using a `credential-reference`, which is already classified as a `CREDENTIAL` for management RBAC purposes, so no new sensitivity classification is introduced. Access to configure or read the new attributes follows the existing RBAC restrictions for the Elytron subsystem, where the configuration is security sensitive.
 
 Incorrect disclosure of the HMAC key could allow unauthorized attempts to bind an ACME account to an external CA account, depending on the CA policy.
 
 [[test_plan]]
 == Test Plan
 
-This feature is proposed at `preview` stability, so the test plan will focus on automated management model tests and integration coverage for the path between WildFly Core and the Elytron ACME account builder.
+This feature is proposed at `preview` stability, so the test plan focuses on automated subsystem tests within the WildFly Core Elytron subsystem. These tests use a mock ACME server, `AcmeMockServerBuilder`, so no real certificate authority is required.
 
-Automated tests should verify that a `certificate-authority-account` can still be added without EAB attributes configured.
+The following automated tests will be added to `CertificateAuthoritiesTestCase`:
 
-Automated tests should verify that a `certificate-authority-account` can be added with `external-account-binding` configured.
+* A `certificate-authority-account` can still be added without EAB attributes configured.
+* A `certificate-authority-account` can be added with `external-account-binding` configured, using either a credential store reference or a clear text credential reference.
+* Configuring `external-account-binding` with only `key-identifier` fails.
+* Configuring `external-account-binding` with only `credential-reference` fails, and the error message does not contain the HMAC key.
+* When an account is created using the `create-account` operation, the ACME `newAccount` request received by the mock server contains an `externalAccountBinding` object with `protected`, `payload` and `signature` values, and the `kid` in the protected header matches the configured key identifier.
 
-Automated tests should verify that configuring `external-account-binding` with only `key-identifier` fails.
+The XML parsing and marshalling of the new element is tested using the `preview` subsystem test configuration.
 
-Automated tests should verify that configuring `external-account-binding` with only `credential-reference` fails.
-
-Automated tests should verify that the configured EAB values are passed into the ACME account creation path.
-
-Lower level tests for construction of the ACME `externalAccountBinding` payload are expected to be covered in the WildFly Elytron implementation.
+The scope of this testing is limited. The mock server verifies the structure of the request but does not validate the HMAC signature, and does not behave as a real certificate authority. Lower level tests for construction and signing of the ACME `externalAccountBinding` payload are covered in the WildFly Elytron implementation. No WildFly integration test is planned at this stage; testing against real certificate authorities is covered under Future Work.
 
 == Community Documentation
 
-WildFly Elytron documentation should be updated to describe the new `external-account-binding` configuration on the `certificate-authority-account` resource.
+The WildFly documentation for the Elytron subsystem, in the section describing the use of certificate authority accounts, will be updated to describe the new `external-account-binding` configuration. This is delivered by the pull request for WFLY-21978.
 
-The documentation should explain that the key identifier is supplied by the certificate authority and that the HMAC key should be configured using an Elytron credential reference.
+The documentation explains that the feature is only available at `preview` stability, that the key identifier is supplied by the certificate authority, and that the HMAC key should be configured using an Elytron credential reference.
 
-The documentation should include a short CLI example showing a `certificate-authority-account` configured with EAB attributes.
+The documentation includes a short CLI example showing a `certificate-authority-account` configured with EAB attributes.
 
 == Release Note Content
 
