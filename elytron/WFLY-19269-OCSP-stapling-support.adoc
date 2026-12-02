@@ -7,9 +7,9 @@ issue: https://github.com/wildfly/wildfly-proposals/issues/609
 feature-team:
  developer: rawojeda
  sme:
-  - TODO
+  - darranl
  outside-perspective:
-  - TODO
+  - theashiot
 ---
 
 = OCSP Stapling Support
