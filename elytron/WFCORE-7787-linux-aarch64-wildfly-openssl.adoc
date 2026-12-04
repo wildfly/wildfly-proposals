@@ -1,0 +1,176 @@
+---
+categories:
+  - elytron
+  - security
+stability-level: community
+issue: https://github.com/wildfly/wildfly-proposals/issues/895
+feature-team:
+ developer: darranl
+ sme:
+  -
+ outside-perspective:
+  -
+promotes: []
+promoted-by: []
+follows-up-on:
+  - elytron/WFLY-15274-make-wildfly-able-to-use-last-openssl-3.adoc
+followed-up-by: []
+---
+
+= Add Linux aarch64 support for WildFly OpenSSL
+:author:            Darran Lofthouse
+:email:             darran.lofthouse@jboss.com
+:toc:               left
+:icons:             font
+:idprefix:
+:idseparator:       -
+
+== Overview
+
+WildFly can delegate TLS to a native OpenSSL library using the WildFly OpenSSL integration. The Java part of that
+integration is accompanied by a small native library, `libwfssl`, that is built for each supported platform and loaded
+by WildFly at runtime. A WildFly installation ships these libraries in the `org.wildfly.openssl` module.
+
+The native library is currently shipped for Linux x86_64, Linux s390x, Windows x86_64, macOS x86_64 and macOS aarch64.
+There is no library for Linux aarch64 (ARM64). WildFly running on Linux aarch64, including in cloud and container
+environments, therefore cannot use the OpenSSL TLS provider. This proposal is to build, test and ship the native library
+for Linux aarch64 so that it is supported in the same way as the existing Linux platforms.
+
+The `wildfly-openssl-natives` project already contains a `linux-aarch64` build module, but that library is not built by
+the project's CI and has not been published. WildFly Core already extracts the entire `wildfly-openssl-all` artifact
+into the module, so once the library is published in that artifact the server will include it. The work is therefore
+mostly in the natives project, in its build and test infrastructure, with a small number of changes in WildFly Core and
+the documentation.
+
+NOTE: This feature is proposed at the `community` stability level, but the native library is shipped as part of the
+`wildfly-openssl-all` artifact and so will be present regardless of the server's configured stability level. No
+mechanism is being added to exclude it at other stability levels. Server builds that support only the `default` stability
+level use a different build of WildFly OpenSSL.
+
+=== User Stories
+
+* As an administrator running WildFly on a Linux aarch64 machine, I want to be able to use the OpenSSL TLS provider in the
+  same way I can on Linux x86_64.
+* As a user of a cloud or container platform that offers aarch64 machines, I want the WildFly distribution I deploy to
+  include the OpenSSL native library for that platform without needing to build it myself.
+
+== Issue Metadata
+
+=== Issue
+
+* https://redhat.atlassian.net/browse/WFCORE-7787[WFCORE-7787]
+
+=== Related Issues
+
+* https://redhat.atlassian.net/browse/WFCORE-7418[WFCORE-7418] - Moved WildFly Core to the `wildfly-openssl-all` artifact
+  from the 2.3.x natives, which is what makes a newly published platform appear in the server.
+* https://redhat.atlassian.net/browse/SSLNTV-47[SSLNTV-47] - Split the natives build into build and package stages, so
+  that natives built on different platforms can be aggregated and published together. This is the structure the
+  `linux-aarch64` module now sits in.
+
+Further issues, for example for the native build and its tests, will be linked here as they are created.
+
+=== Affected Projects or Components
+
+* https://github.com/wildfly-security/wildfly-openssl-natives[wildfly-openssl-natives]
+* https://github.com/wildfly-security/wildfly-openssl[wildfly-openssl]
+* https://github.com/wildfly/wildfly-core[wildfly-core]
+* https://github.com/wildfly/wildfly[wildfly] (documentation)
+
+=== Other Interested Projects
+
+* https://github.com/wildfly-security/wildfly-security-testsuite[wildfly-security-testsuite] for the integration tests.
+
+=== Relevant Installation Types
+
+* Traditional standalone server (unzipped or provisioned by Galleon)
+* Managed domain
+* OpenShift Source-to-Image (S2I)
+* Bootable jar
+
+== Requirements
+
+* The WildFly OpenSSL native library is built for Linux aarch64 by a new job in the `wildfly-openssl-natives` GitHub
+  Actions workflow, running on a GitHub hosted aarch64 runner so that the library is built natively and no cross
+  compiling is needed. The resulting library is collected with the other natives when a release is made.
+* The library is tested on Linux aarch64 against an OpenSSL 3 library, using the existing WildFly OpenSSL tests.
+* The library is published in the `wildfly-openssl-all` artifact so that it is included in the `org.wildfly.openssl`
+  module of a WildFly installation.
+* WildFly on Linux aarch64 finds and loads the library from the module in the same way it does on the existing platforms.
+* The platforms and architectures listed in the WildFly documentation are updated to include Linux aarch64, and the
+  complete list is checked and brought up to date.
+
+=== Non-Requirements
+
+* Support for other platforms, for example ppc64le, is not part of this proposal.
+* A mechanism to exclude the Linux aarch64 library at stability levels other than `community` is not part of this
+  proposal. Server builds that support only the `default` stability level use a different build of WildFly OpenSSL.
+* Changes to how the native library is loaded or to the configuration of the OpenSSL TLS provider are not required.
+
+=== Future Work
+
+* Support for other architectures can follow the same approach once suitable build and test environments are available.
+
+== Backwards Compatibility
+
+This feature adds a platform and does not change behaviour on any existing platform.
+
+=== Default Configuration
+
+The default configuration is not changed.
+
+=== Importing Existing Configuration
+
+No changes are required to existing configuration or to the server migration tool.
+
+=== Deployments
+
+Deployments are not affected.
+
+=== Interoperability
+
+Interoperability is not affected. The library implements the same interface as on the other platforms.
+
+== Implementation Plan
+
+. Add a Linux aarch64 job to the `wildfly-openssl-natives` GitHub Actions workflow, running on a GitHub hosted aarch64
+  runner, that builds the library and runs the existing WildFly OpenSSL tests against it.
+. Publish the library as part of a new `wildfly-openssl-natives` release so that it is included in `wildfly-openssl-all`.
+. Update the version of the natives in WildFly Core and verify that the library is included in the module and is loaded
+  on Linux aarch64.
+. Check the complete list of supported platforms and architectures in the documentation, and update it to include
+  Linux aarch64 and to correct any other entries that are out of date.
+
+== Admin Clients
+
+No changes are required to the JBoss CLI or the Admin Console.
+
+== Security Considerations
+
+The native library is loaded into the server process, so the provenance of the shipped binary matters. The Linux aarch64
+library should be built in the same controlled way, and published and signed in the same way, as the existing libraries.
+Using the OpenSSL TLS provider on this platform is subject to the same considerations as on the others, in particular that
+TLS behaviour is determined by the OpenSSL library installed on the machine.
+
+[[test_plan]]
+== Test Plan
+
+The WildFly OpenSSL test suite is run against the new library on a GitHub hosted Linux aarch64 runner as part of the
+natives and `wildfly-openssl` builds, using the same OpenSSL versions as on the other platforms.
+
+Integration tests with WildFly will be added to the `wildfly-security-testsuite` and run on a Linux aarch64 runner in
+addition to the Linux x86_64, Windows and macOS runners that the testsuite already uses. These automated tests will
+confirm that a WildFly installation on Linux aarch64 contains the library in the `org.wildfly.openssl` module, that the
+OpenSSL TLS provider can be configured, and that TLS connections can be made using it.
+
+== Community Documentation
+
+The list of platforms in the WildFly documentation that describes the WildFly OpenSSL integration will be updated to
+include Linux aarch64. As part of this, the complete list of supported architectures in that documentation will be
+checked against the libraries that are actually shipped, and all entries will be brought up to date, not just the
+aarch64 one.
+
+== Release Note Content
+
+WildFly now includes the WildFly OpenSSL native library for Linux aarch64 (ARM64), allowing the OpenSSL TLS provider to
+be used on that platform.
