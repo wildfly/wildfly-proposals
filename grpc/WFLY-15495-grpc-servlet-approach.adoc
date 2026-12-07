@@ -2,7 +2,7 @@
 categories:
   - grpc
 stability-level: preview
-issue: https://issues.redhat.com/browse/WFLY-15495
+issue: https://github.com/wildfly/wildfly-proposals/issues/899
 feature-team:
  developer: jmesnil
  sme:
@@ -163,6 +163,11 @@ Two cooperating components bridge the identity from the Undertow request thread 
    the caller identity. The handoff is internal: no gRPC `Context` key or other subsystem identity API is exposed to
    service implementations or application interceptors.
 
+The identity propagation must be handled in the different types of RPC provided by gRPC:
+
+* Unary and server-streaming
+* Client-streaming and bidirectional
+
 === `@RolesAllowed` on CDI Beans
 
 The gRPC subsystem ships `GrpcSecurityCdiExtension`, a CDI Portable Extension that activates automatically for all
@@ -180,6 +185,10 @@ on CDI beans — no extra annotation or configuration is required.
 
 Unary, Server-streaming, Client-streaming, and Bidirectional streaming must work.
 
+=== Existing Security Behaviour
+
+Adding gRPC services to an existing deployment must not impact the existing security behaviour of that war.
+
 === Lifecycle
 
 gRPC services and interceptors are registered via the `GrpcDeploymentService` MSC service and gracefully unregistered
@@ -196,10 +205,12 @@ rewriting paths for them), and releases all CDI `CreationalContext` instances.
 
 === Future Work
 
-Promote stability from `preview` to `community` once the code and the management model is stabilized.
-
 Create a shared `elytron-cdi` module/project for CDI authorization integration, so the gRPC feature pack consumes a
-general Elytron/CDI solution rather than owning the `@RolesAllowed` support itself.
+general Elytron/CDI solution rather than owning the `@RolesAllowed` support itself. This shared code is a prerequisite to promote
+the gRPF feature pack to a higher stability level.
+
+Promote stability to a higher stability level once the code and the management model is stabilized.
+
 
 == Backwards Compatibility
 
