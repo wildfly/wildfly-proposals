@@ -3,13 +3,13 @@ categories:
   - clustering
   - undertow
 stability-level: experimental
-issue: TBD
+issue: https://github.com/wildfly/wildfly-proposals/issues/900
 feature-team:
  developer: rhusar
  sme:
   - pferraro
  outside-perspective:
-  - TBD
+  - rachmatowicz
 promotes:
 promoted-by:
 ---
