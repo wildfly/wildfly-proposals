@@ -45,6 +45,8 @@ As an administrator upgrading an existing WildFly configuration, I want the exis
 * https://github.com/wildfly/wildfly-core/pull/7012[Implementation PR #7012]
 * WFCORE-3966 — Existing JKU support.
 * WFCORE-6787 — Existing system-property-based JKU restriction.
+* https://issues.redhat.com/browse/ELY-2744[ELY-2744] — Existing Elytron JWT JKU allowlisting support.
+* https://issues.redhat.com/browse/WFLY-22533[WFLY-22533] — WildFly documentation for the new allowed-jku-values attribute.
 
 === Affected Projects or Components
 
@@ -58,7 +60,7 @@ As an administrator upgrading an existing WildFly configuration, I want the exis
 
 == Requirements
 
-The Elytron token realm JWT validator must expose an optional `allowed-jku-values` attribute. The attribute is a list of strings, supports management expressions, and requires at least one value when configured.
+The Elytron token realm JWT validator must expose an optional `allowed-jku-values` attribute. The attribute is a list of strings and supports management expressions.
 
 The attribute is part of the JWT configuration object of a token realm:
 
@@ -69,15 +71,19 @@ The attribute is part of the JWT configuration object of a token realm:
 
 Administrators must be able to configure the accepted JKU values through the Elytron subsystem management model and XML configuration.
 
-When configured, the values must be passed to the existing Elytron JWT validator allowlisting functionality. Incoming JKU values are checked against the configured allowed values. The feature does not introduce wildcard or regular-expression configuration.
+If a token has both a `kid` and a `jku` header, the full `jku` value is compared exactly against the configured values,
+and keys are only fetched from a matching URL. Fetching keys through `jku` requires the validator to have a
+`client-ssl-context`, otherwise such tokens are rejected. Tokens without a `jku` header, or without a `kid`, are
+validated with the locally configured keys as before, and a token with a matching `jku` must still have a valid
+signature and valid claims.
 
-When the attribute is not configured, the existing system-property fallback must remain available. Explicit subsystem configuration takes precedence over the system property.
+The feature does not introduce wildcard or regular-expression configuration.
+
+When the attribute is absent, or when it is configured with an empty list, it is treated as not configured and the existing system-property fallback remains available. A non-empty subsystem list takes precedence over the system property.
 
 If neither configuration mechanism provides allowed values, the existing default behavior must remain unchanged.
 
 The attribute will be introduced at Preview stability and exposed only through the Preview subsystem schema.
-
-Configurations containing this attribute must be rejected when transformed to older subsystem model versions that do not support it, rather than silently losing the configuration.
 
 === Non-Requirements
 
@@ -92,8 +98,6 @@ The feature is initially proposed at Preview stability. Before promotion to Comm
 == Backwards Compatibility
 
 The new attribute is optional. Existing configurations that do not define it must continue to use the existing system-property fallback.
-
-The new configuration must not silently disappear when transforming a model containing the attribute to an older model version that does not support it. Such transformations must reject the unsupported configuration.
 
 === Default Configuration
 
@@ -115,7 +119,7 @@ No new external protocol is introduced. The feature uses the existing Elytron JW
 
 The implementation is being developed in WildFly Core through PR #7012.
 
-The implementation adds the management model attribute, integrates it with the existing JWT validator configuration, updates the Preview subsystem schema, preserves the system-property fallback, and adds tests for configuration precedence, validation behavior, stability metadata and model transformation.
+The implementation adds the management model attribute, integrates it with the existing JWT validator configuration, updates the Preview subsystem schema, preserves the system-property fallback, and adds tests for configuration precedence, validation behavior, and stability metadata.
 
 == Admin Clients
 
@@ -138,9 +142,11 @@ The following tests are required:
 * A JWT referencing an allowed JKU value is accepted.
 * A JWT referencing a JKU value that is not allowed is rejected.
 * Explicit subsystem configuration takes precedence over the system-property fallback.
-* When the new attribute is absent, the existing system-property fallback continues to work.
+* When the new attribute is absent, the legacy system-property fallback works at Community stability.
+* When the new attribute is absent, the legacy system-property fallback works at Default stability.
+* An empty `allowed-jku-values` list is treated as not configured and falls back to the system property.
 * The attribute is exposed with Preview stability metadata.
-* Transformations to older model versions reject configurations containing the unsupported attribute.
+* Preview XML expression support for `allowed-jku-values` is covered.
 
 The implementation includes unit and subsystem tests covering these behaviors.
 
