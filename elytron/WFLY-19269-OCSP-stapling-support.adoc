@@ -167,7 +167,7 @@ N/A
 
 === Future Work
 
-The intention is to promote the `accept-ocsp-stapling` trust-manager attribute and the `accept-ocsp-stapling` client configuration element from `preview` to `community` stability, or directly to `default`, in a later release once they have been available at `preview` and feedback has been collected. Promotion will require confirming that the documentation is complete and that the tests described in the <<test_plan,Test Plan>> are in place. Promoting the client configuration element also requires a non-preview version of the Elytron client schema that includes it. The developer is expected to follow up on the promotion.
+The intention is to promote the `accept-ocsp-stapling` trust-manager attribute and the `accept-ocsp-stapling` client configuration element from `preview` to `community` stability, or directly to `default`, in a later release once they have been available at `preview` and feedback has been collected. Promotion will require confirming that the documentation is complete and that the tests described in the <<test_plan,Test Plan>> are in place. Promoting the client configuration element also requires a non-preview version of the Elytron client schema that includes it. The developer is expected to follow up on the promotion. Promotion also requires changes in WildFly Elytron, where the stability level guards added for this feature must be removed. It cannot be done in WildFly Core alone.
 
 == Backwards Compatibility
 
