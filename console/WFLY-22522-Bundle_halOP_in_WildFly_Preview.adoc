@@ -1,0 +1,140 @@
+---
+categories:
+  - console
+  - management
+stability-level: preview
+issue: https://github.com/wildfly/wildfly-proposals/issues/894
+feature-team:
+ developer: hpehl
+ sme:
+  - TBD
+ outside-perspective:
+  - TBD
+promotes: []
+promoted-by: []
+follows-up-on: []
+followed-up-by: []
+---
+
+= Bundle the halOP management console in WildFly Preview
+:author:            Harald Pehl
+:email:             harald.pehl@gmail.com
+:toc:               left
+:icons:             font
+:idprefix:
+:idseparator:       -
+
+== Overview
+
+halOP is the on-premise edition of the next-generation HAL management console. It is developed in the https://github.com/hal/foundation[hal/foundation] repository and is intended to eventually succeed the current HAL console. Until now, halOP has only been available as a standalone application (JVM, native binary or container image) or as a separate Galleon feature pack, which few users discover or try.
+
+This feature bundles halOP with WildFly Preview. A WildFly Preview server serves halOP at `/halop` on the HTTP management interface, for example `http://localhost:9990/halop`, while the current HAL console remains available, unchanged, at `/console`. Users can try the new console without installing anything extra, and can always fall back to the current one. The main goal is to put halOP in front of more users and gather feedback before it is considered as a replacement for the current console.
+
+halOP ships as a WildFly subsystem (`halop`) at stability level `preview`. The subsystem uses the existing WildFly Core `ExtensibleHttpManagement` API to register an additional context on the management interface, the same mechanism the `health` and `metrics` subsystems use. No changes to WildFly Core are needed.
+
+=== User Stories
+
+As a WildFly administrator evaluating WildFly Preview, I want to open the next-generation management console from the server I already run, without provisioning anything extra, so that I can try it and give feedback while keeping the current console at hand.
+
+As a HAL developer, I want halOP to reach WildFly Preview users so that real-world feedback shapes it before it replaces the current console.
+
+== Issue Metadata
+
+=== Related Issues
+
+* https://redhat.atlassian.net/browse/WFLY-22522[WFLY-22522]
+* https://github.com/hal/foundation/issues/486[hal/foundation#486]: raise the halOP subsystem stability level to `preview`
+* https://github.com/hal/foundation/issues/487[hal/foundation#487]: serve the halOP static resources without authentication
+
+=== Affected Projects or Components
+
+* https://github.com/wildfly/wildfly[WildFly]: the WildFly Preview feature pack, BOM and testsuite only
+
+=== Other Interested Projects
+
+* https://github.com/hal/foundation[HAL Foundation (halOP)]
+
+=== Relevant Installation Types
+
+* Traditional standalone server (unzipped or provisioned by Galleon)
+* OpenShift Source-to-Image (S2I)
+* Bootable jar
+
+== Requirements
+
+The WildFly Preview feature pack includes the halOP subsystem (`org.jboss.hal:hal-op-subsystem`) and the halOP static console resources (`org.jboss.hal:hal-op`, classifier `feature-pack-resources`), packaged as the JBoss Modules `org.jboss.hal.op` and `org.jboss.hal.op.console`. The console module has no module dependencies, so that nothing other than the console resources can be served through the management interface.
+
+A new Galleon layer, `halop`, provisions the subsystem and both modules. It depends on the `management` layer and carries the same kind of Glow add-on metadata as the existing `web-console` layer, so that Glow users can add it explicitly. The layer is included in the WildFly Preview default standalone configurations `standalone.xml`, `standalone-ha.xml`, `standalone-full.xml`, `standalone-full-ha.xml`, `standalone-microprofile.xml` and `standalone-microprofile-ha.xml`.
+
+When the `halop` subsystem is present, the server serves halOP at `/halop` on the HTTP management interface. Like the current console, the static resources are served without authentication; every management operation halOP performs goes through the `/management` endpoint and is authenticated and authorized as usual. Requests for client-side routes below `/halop` (deep links) return the console's `index.html`, so that bookmarks and browser reloads work.
+
+The current HAL console at `/console` keeps working exactly as before.
+
+=== Non-Requirements
+
+This feature does not change standard WildFly. Neither the standard feature packs nor their default configurations include halOP.
+
+This feature does not replace or modify the current HAL console.
+
+halOP does not support managed domains. The subsystem is not available in domain profiles or host configurations, and the domain configurations of WildFly Preview do not include it.
+
+The `/halop` context path is fixed and not configurable.
+
+=== Future Work
+
+Depending on the feedback, a later proposal may promote halOP to `community` stability, offer it in standard WildFly, or make it the default console.
+
+Two halOP limitations are tracked upstream rather than in this feature. Deep links whose path contains a dot (for example a system property named `jboss.bind.address`) currently return 404 on reload. Setting `console-enabled=false` on the HTTP management interface does not disable `/halop`; until that changes, administrators disable it by removing the subsystem.
+
+== Backwards Compatibility
+
+=== Default Configuration
+
+The default standalone configurations of WildFly Preview gain the `halop` subsystem. No existing attribute default changes, and no existing Galleon layer changes its generated configuration apart from the internal profile layer that WildFly Preview uses for its default configurations.
+
+=== Importing Existing Configuration
+
+Existing configurations keep working; they simply do not contain the `halop` subsystem. Administrators can add it with `/extension=org.jboss.hal.op:add` and `/subsystem=halop:add` on a server running at `preview` or `experimental` stability; `preview` is the default for WildFly Preview.
+
+=== Deployments
+
+Deployments are not affected.
+
+=== Interoperability
+
+There is no interoperability impact. halOP talks to the server only through the existing HTTP management API.
+
+== Implementation Plan
+
+The work is delivered in two steps. First, the halOP subsystem in https://github.com/hal/foundation[hal/foundation] is raised to stability level `preview` (https://github.com/hal/foundation/issues/486[hal/foundation#486]) and changed to serve its static resources without authentication (https://github.com/hal/foundation/issues/487[hal/foundation#487]), and a halOP release containing both changes is published to Maven Central.
+
+Second, WildFly consumes that release: the WildFly Preview BOM and feature pack add the halOP artifacts and modules, the feature pack defines the `halop` layer and adds it to the default standalone configurations, and the testsuite gains the tests described in the Test Plan. No changes to WildFly Core or to the standard WildFly feature packs are needed.
+
+== Admin Clients
+
+The feature adds a new admin client rather than changing existing ones. The `halop` subsystem resource has no attributes or operations beyond `add` and `remove`, so the JBoss CLI and the current HAL console need no changes.
+
+== Security Considerations
+
+The feature exposes an additional unauthenticated context, `/halop`, on the HTTP management interface. It serves only the static console resources from the `org.jboss.hal.op.console` module, which has no dependencies, mirroring how the current console is served from `/console`. All management operations from halOP go through `/management` and are subject to the usual authentication and RBAC.
+
+The `halop` subsystem resource follows typical RBAC behavior. It has no attributes, so there is nothing security-sensitive to classify.
+
+Administrators who do not want an additional console exposed can remove the subsystem with `/subsystem=halop:remove`.
+
+[[test_plan]]
+== Test Plan
+
+The WildFly Preview basic testsuite gets a new integration test, `org.wildfly.test.preview.management.HalOpConsoleTestCase`. It checks that the `halop` subsystem is present in the default configuration, that `/halop/` is served without credentials, that `/halop/index.html` redirects to `/halop/`, that a client-side route such as `/halop/deployments` serves the console's `index.html`, and that `/` still redirects to the current console at `/console/index.html`.
+
+The layers testsuite provisions the `halop` layer together with all other WildFly Preview layers and also on its own (with only its `management` dependency). It checks that each resulting server boots and that the halOP modules are referenced from the default configuration.
+
+The halOP subsystem itself is tested in the https://github.com/hal/foundation[hal/foundation] repository.
+
+== Community Documentation
+
+The halOP deployment modes, including bundled use with WildFly, are documented at https://hal.github.io/foundation/editions/halop.html. That page will be updated to describe halOP in WildFly Preview. The WildFly Preview documentation will mention the new `/halop` endpoint and how to remove the subsystem.
+
+== Release Note Content
+
+WildFly Preview now includes halOP, the next-generation HAL management console, as a preview feature. Open `http://localhost:9990/halop` to try it. The current management console remains available at `/console`. Feedback is welcome at https://github.com/hal/foundation/issues.
