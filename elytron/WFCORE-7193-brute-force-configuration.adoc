@@ -8,7 +8,7 @@ feature-team:
  developer:
   - darranl
  sme:
-  - "TODO: SME GitHub id"
+  - bstansberry
  outside-perspective:
   - "TODO: outside-perspective GitHub id"
 promotes: []
@@ -86,6 +86,13 @@ When the management attribute is absent, the existing realm-specific system prop
 
 The management metadata shall provide descriptions, range validation, expression support, and minute measurement units for the time fields. The feature shall follow WildFly's normal management RBAC behaviour; it stores no credentials, makes no new sensitive capability reference, and adds no runtime operation.
 
+[NOTE]
+====
+An `enabled` field in a complex attribute or an `enabled` attribute in a resource is typically an anti-pattern in the WildFly management API, 
+since the best approach to not enabling something is to not define the attribute or add the resource or undefine/remove if present.
+However, in this case the `enabled` field is appropriate, because the default server behavior if nothing is configured is to enable brute force protection. 
+So, the `enabled` field provides a means for users to disable brute force protection.
+====
 === Non-Requirements
 
 This proposal does not change the brute-force mitigation algorithm, its Elytron library defaults, or the set of authentication mechanisms protected by the wrapper. It does not remove or deprecate the existing system properties.
